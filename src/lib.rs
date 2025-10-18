@@ -3,8 +3,6 @@
 #[cfg_attr(feature = "compression", doc(hidden))]
 pub use include_flate::flate;
 
-#[allow(unused_imports)]
-#[macro_use]
 extern crate rust_embed_impl;
 pub use rust_embed_impl::*;
 
