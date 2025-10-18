@@ -1,10 +1,10 @@
 [package]
 name = "rust-embed-utils"
-version = "8.7.2"
+version = "8.8.0"
 description = "Utilities for rust-embed"
 readme = "readme.md"
 documentation = "https://docs.rs/rust-embed"
-repository = "https://git.sr.ht/~pyrossh/rust-embed"
+repository = "https://pyrossh.dev/repos/rust-embed"
 license = "MIT"
 keywords = ["http", "rocket", "static", "web", "server"]
 categories = ["web-programming::http-server"]
