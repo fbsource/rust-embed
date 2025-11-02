@@ -1,6 +1,6 @@
-## Rust Embed [![crates.io](https://img.shields.io/crates/v/rust-embed.svg)](https://crates.io/crates/rust-embed)
+# rust-embed
 
-Rust Custom Derive Macro which loads files into the rust binary at compile time during release and loads the file from the fs during dev.
+Rust macro which loads files into the rust binary at compile time during release and loads the file from the fs during dev.
 
 You can use this to embed your css, js and images into a single executable which can be deployed to your servers. Also it makes it easy to build a very small docker image for you to deploy.
 
@@ -8,7 +8,7 @@ You can use this to embed your css, js and images into a single executable which
 
 ```toml
 [dependencies]
-rust-embed="8.8.0"
+rust-embed="8.9.0"
 ```
 
 ## Documentation
