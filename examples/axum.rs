@@ -1,5 +1,6 @@
 use axum::{
-  http::{header, StatusCode, Uri},
+  extract::Path,
+  http::{header, StatusCode},
   response::{Html, IntoResponse, Response},
   routing::{get, Router},
 };
@@ -25,19 +26,13 @@ async fn main() {
 // We use static route matchers ("/" and "/index.html") to serve our home
 // page.
 async fn index_handler() -> impl IntoResponse {
-  static_handler("/index.html".parse::<Uri>().unwrap()).await
+  static_handler(Path("index.html".to_string())).await
 }
 
 // We use a wildcard matcher ("/dist/*file") to match against everything
 // within our defined assets directory. This is the directory on our Asset
 // struct below, where folder = "examples/public/".
-async fn static_handler(uri: Uri) -> impl IntoResponse {
-  let mut path = uri.path().trim_start_matches('/').to_string();
-
-  if path.starts_with("dist/") {
-    path = path.replace("dist/", "");
-  }
-
+async fn static_handler(Path(path): Path<String>) -> impl IntoResponse {
   StaticFile(path)
 }
 
