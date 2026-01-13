@@ -45,7 +45,7 @@ pub trait RustEmbed {
   /// is used.
   ///
   /// Otherwise, the files are listed from the file system on each call.
-  fn iter() -> Filenames;
+  fn iter() -> impl Iterator<Item = std::borrow::Cow<'static, str>>;
 }
 
 pub use RustEmbed as Embed;
