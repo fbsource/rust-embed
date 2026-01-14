@@ -93,7 +93,7 @@ fn embedded(
           }
 
           /// Iterates over the file paths in the folder.
-          pub fn iter() -> impl ::std::iter::Iterator<Item = ::std::borrow::Cow<'static, str>> {
+          pub fn iter() -> impl ::std::iter::Iterator<Item = ::std::borrow::Cow<'static, str>> + 'static {
               Self::names().map(|x| ::std::borrow::Cow::from(*x))
           }
       }
@@ -188,7 +188,7 @@ fn dynamic(
           }
 
           /// Iterates over the file paths in the folder.
-          pub fn iter() -> impl ::std::iter::Iterator<Item = ::std::borrow::Cow<'static, str>> {
+          pub fn iter() -> impl ::std::iter::Iterator<Item = ::std::borrow::Cow<'static, str>> + 'static {
               use ::std::path::Path;
 
 
