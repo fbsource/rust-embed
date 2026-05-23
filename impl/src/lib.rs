@@ -80,7 +80,7 @@ fn embedded(
           pub fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
             #handle_prefix
             let key = file_path.replace("\\", "/");
-            const ENTRIES: &'static [(&'static str, #value_type)] = &[
+            static ENTRIES: &'static [(&'static str, #value_type)] = &[
                 #(#match_values)*];
             let position = ENTRIES.binary_search_by_key(&key.as_str(), |entry| entry.0);
             position.ok().map(#get_value)
