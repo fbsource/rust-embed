@@ -390,6 +390,8 @@ fn impl_rust_embed(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     Err(v) if v.cause == std::env::VarError::NotPresent && allow_missing => Ok(None),
     Err(v) => Err(syn::Error::new_spanned(ast, v.to_string())),
   }?;
+  #[cfg(not(feature = "interpolate-folder-path"))]
+  let folder_path = Some(folder_path);
 
   // Base relative paths on the Cargo.toml location
   let (relative_path, absolute_folder_path) = if let Some(folder_path) = folder_path {
