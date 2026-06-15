@@ -54,6 +54,54 @@ pub struct Metadata {
   mimetype: Cow<'static, str>,
 }
 
+/// Constructs a [`Metadata`] from tokens emitted by the derive macro.
+///
+/// The derive macro (`rust-embed-impl`) is a proc-macro and is therefore always
+/// compiled for the *host*, where its `mime-guess` feature is resolved
+/// independently of the *target* that the generated code is compiled into. It
+/// must not branch on its own `#[cfg(feature = "mime-guess")]`, since that
+/// reflects the host rather than the target. Instead it unconditionally emits
+/// all four arguments (including a mimetype string) and defers to this macro,
+/// which *is* compiled for the target and so discards the mimetype when
+/// `mime-guess` is disabled there.
+#[cfg(feature = "mime-guess")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __rust_embed_metadata {
+  ($hash:expr, $last_modified:expr, $created:expr, $mimetype:expr $(,)?) => {
+    $crate::Metadata::__rust_embed_new($hash, $last_modified, $created, $mimetype)
+  };
+}
+
+/// See the `mime-guess` variant above. This variant drops the mimetype token.
+#[cfg(not(feature = "mime-guess"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __rust_embed_metadata {
+  ($hash:expr, $last_modified:expr, $created:expr, $mimetype:expr $(,)?) => {
+    $crate::Metadata::__rust_embed_new($hash, $last_modified, $created)
+  };
+}
+
+/// Computes the mimetype of a file at build time.
+///
+/// This is always available (regardless of the `mime-guess` feature) so that
+/// the derive macro can unconditionally produce a mimetype token without using
+/// `#[cfg(…)]`. The token is only ever used by [`__rust_embed_metadata`] when
+/// the target enables `mime-guess`; otherwise the empty string returned here is
+/// discarded by the macro.
+#[doc(hidden)]
+pub fn _mimetype_of(_path: &Path) -> String {
+  #[cfg(feature = "mime-guess")]
+  {
+    mime_guess::from_path(_path).first_or_octet_stream().to_string()
+  }
+  #[cfg(not(feature = "mime-guess"))]
+  {
+    String::new()
+  }
+}
+
 impl Metadata {
   #[doc(hidden)]
   pub const fn __rust_embed_new(

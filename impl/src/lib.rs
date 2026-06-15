@@ -276,13 +276,12 @@ fn embed_file(
     };
     (last_modified, created)
   };
-  #[cfg(feature = "mime-guess")]
-  let mimetype_tokens = {
-    let mt = file.metadata.mimetype();
-    quote! { , #mt }
-  };
-  #[cfg(not(feature = "mime-guess"))]
-  let mimetype_tokens = TokenStream2::new();
+  // Always compute and emit the mimetype, without branching on this crate's own
+  // `mime-guess` feature. This crate is a proc-macro compiled for the host, so
+  // its features are resolved independently of the target the generated code is
+  // compiled into. The decision of whether to keep the mimetype is made
+  // target-side by the `__rust_embed_metadata!` macro in `rust-embed-utils`.
+  let mimetype = rust_embed_utils::_mimetype_of(Path::new(full_canonical_path));
 
   let embedding_code = if metadata_only {
     quote! {
@@ -312,7 +311,7 @@ fn embed_file(
 
         #crate_path::EmbeddedFile {
             data: ::std::borrow::Cow::Borrowed(&BYTES),
-            metadata: #crate_path::Metadata::__rust_embed_new([#(#hash),*], #last_modified, #created #mimetype_tokens)
+            metadata: #crate_path::utils::__rust_embed_metadata!([#(#hash),*], #last_modified, #created, #mimetype)
         }
       }
   })
