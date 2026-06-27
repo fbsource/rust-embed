@@ -93,7 +93,7 @@ sha2 = "0.10"
 debug-embed = ["rust-embed-impl/debug-embed", "rust-embed-utils/debug-embed"]
 interpolate-folder-path = ["rust-embed-impl/interpolate-folder-path"]
 compression = ["rust-embed-impl/compression", "include-flate"]
-mime-guess = ["rust-embed-impl/mime-guess", "rust-embed-utils/mime-guess"]
+mime-guess = ["rust-embed-utils/mime-guess"]
 include-exclude = [
   "rust-embed-impl/include-exclude",
   "rust-embed-utils/include-exclude",

@@ -17,6 +17,12 @@ proc-macro = true
 [dependencies]
 rust-embed-utils = { version = "8.11.0", path = "../utils" }
 
+# Unconditional (host-only, this is a proc-macro crate) so that the `__mimetype_of`
+# proc macro can always compute a mimetype regardless of how the `mime-guess`
+# feature resolves for the host. Whether the result is actually used is decided
+# target-side by the `__rust_embed_metadata!` macro in `rust-embed-utils`.
+mime_guess = "2.0.4"
+
 syn = { version = "2", default-features = false, features = [
   "derive",
   "parsing",
@@ -35,6 +41,5 @@ optional = true
 debug-embed = []
 interpolate-folder-path = ["shellexpand"]
 compression = []
-mime-guess = ["rust-embed-utils/mime-guess"]
 include-exclude = ["rust-embed-utils/include-exclude"]
 deterministic-timestamps = []

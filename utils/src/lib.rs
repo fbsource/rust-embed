@@ -60,10 +60,10 @@ pub struct Metadata {
 /// compiled for the *host*, where its `mime-guess` feature is resolved
 /// independently of the *target* that the generated code is compiled into. It
 /// must not branch on its own `#[cfg(feature = "mime-guess")]`, since that
-/// reflects the host rather than the target. Instead it unconditionally emits
-/// all four arguments (including a mimetype string) and defers to this macro,
-/// which *is* compiled for the target and so discards the mimetype when
-/// `mime-guess` is disabled there.
+/// reflects the host rather than the target. Instead it unconditionally emits a
+/// `__mimetype_of!(...)` call as the final argument and defers to this macro,
+/// which *is* compiled for the target. This variant (target has `mime-guess`)
+/// forwards the argument, expanding the proc macro to the real mimetype.
 #[cfg(feature = "mime-guess")]
 #[doc(hidden)]
 #[macro_export]
@@ -73,7 +73,9 @@ macro_rules! __rust_embed_metadata {
   };
 }
 
-/// See the `mime-guess` variant above. This variant drops the mimetype token.
+/// See the `mime-guess` variant above. This variant (target lacks `mime-guess`)
+/// drops the final argument, so the `__mimetype_of!` call it contains is never
+/// expanded.
 #[cfg(not(feature = "mime-guess"))]
 #[doc(hidden)]
 #[macro_export]
@@ -81,25 +83,6 @@ macro_rules! __rust_embed_metadata {
   ($hash:expr, $last_modified:expr, $created:expr, $mimetype:expr $(,)?) => {
     $crate::Metadata::__rust_embed_new($hash, $last_modified, $created)
   };
-}
-
-/// Computes the mimetype of a file at build time.
-///
-/// This is always available (regardless of the `mime-guess` feature) so that
-/// the derive macro can unconditionally produce a mimetype token without using
-/// `#[cfg(…)]`. The token is only ever used by [`__rust_embed_metadata`] when
-/// the target enables `mime-guess`; otherwise the empty string returned here is
-/// discarded by the macro.
-#[doc(hidden)]
-pub fn _mimetype_of(_path: &Path) -> String {
-  #[cfg(feature = "mime-guess")]
-  {
-    mime_guess::from_path(_path).first_or_octet_stream().to_string()
-  }
-  #[cfg(not(feature = "mime-guess"))]
-  {
-    String::new()
-  }
 }
 
 impl Metadata {
