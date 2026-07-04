@@ -16,9 +16,10 @@ use std::{
 };
 use syn::{parse_macro_input, Data, DeriveInput, Expr, ExprLit, Fields, Lit, Meta, MetaNameValue};
 
+#[allow(clippy::too_many_arguments)]
 fn embedded(
   ident: &syn::Ident, relative_folder_path: Option<&str>, absolute_folder_path: Option<String>, prefix: Option<&str>, includes: &[String], excludes: &[String],
-  metadata_only: bool, crate_path: &syn::Path,
+  metadata_only: bool, crate_path: &syn::Path, compression: &str,
 ) -> syn::Result<TokenStream2> {
   extern crate rust_embed_utils;
 
@@ -35,7 +36,7 @@ fn embedded(
   for rust_embed_utils::FileEntry { rel_path, full_canonical_path } in entries {
     match_values.insert(
       rel_path.clone(),
-      embed_file(relative_folder_path, ident, &rel_path, &full_canonical_path, metadata_only, crate_path)?,
+      embed_file(relative_folder_path, ident, &rel_path, &full_canonical_path, metadata_only, crate_path, compression)?,
     );
 
     list_values.push(if let Some(prefix) = prefix {
@@ -67,29 +68,73 @@ fn embedded(
         (#path, #bytes),
     }
   });
-  let value_type = if cfg!(feature = "compression") {
-    quote! { fn() -> #crate_path::EmbeddedFile }
+  let use_compression = cfg!(feature = "compression") && !metadata_only;
+  let (entry_type, return_type) = if use_compression {
+    (
+      quote! { fn() -> #crate_path::EmbeddedCompressedFile },
+      quote! { #crate_path::EmbeddedCompressedFile },
+    )
   } else {
-    quote! { #crate_path::EmbeddedFile }
+    (quote! { #crate_path::EmbeddedFile }, quote! { #crate_path::EmbeddedFile })
   };
-  let get_value = if cfg!(feature = "compression") {
+  let get_value = if use_compression {
     quote! {|idx| (ENTRIES[idx].1)()}
   } else {
     quote! {|idx| ENTRIES[idx].1.clone()}
   };
+  let impls = if cfg!(feature = "compression") {
+    if metadata_only {
+      quote! {
+          pub fn compressed(_file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedCompressedFile> {
+            ::std::option::Option::None
+          }
+          pub fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
+            #ident::__file(file_path)
+          }
+      }
+    } else {
+      quote! {
+          pub fn compressed(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedCompressedFile> {
+            #ident::__file(file_path)
+          }
+          pub fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
+            #ident::__file(file_path).map(|f| #crate_path::EmbeddedFile {
+                data: f.data.decoded().into(),
+                metadata: f.metadata,
+            })
+          }
+      }
+    }
+  } else {
+    quote! {
+        /// Get an embedded file and its metadata.
+        pub fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
+          #ident::__file(file_path)
+        }
+    }
+  };
+  let compressed_trait_impl = if cfg!(feature = "compression") {
+    quote! {
+      fn compressed(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedCompressedFile> {
+        #ident::compressed(file_path)
+      }
+    }
+  } else {
+    TokenStream2::new()
+  };
   Ok(quote! {
       #not_debug_attr
       impl #ident {
-          /// Get an embedded file and its metadata.
-          pub fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
-            #handle_prefix
-            let key = file_path.replace("\\", "/");
-            static ENTRIES: &'static [(&'static str, #value_type)] = &[
-                #(#match_values)*];
-            let position = ENTRIES.binary_search_by_key(&key.as_str(), |entry| entry.0);
-            position.ok().map(#get_value)
-
+          fn __file(file_path: &str) -> ::std::option::Option<#return_type> {
+              #handle_prefix
+              let key = file_path.replace("\\", "/");
+              static ENTRIES: &'static [(&'static str, #entry_type)] = &[
+                  #(#match_values)*];
+              let position = ENTRIES.binary_search_by_key(&key.as_str(), |entry| entry.0);
+              position.ok().map(#get_value)
           }
+
+          #impls
 
           fn names() -> ::std::slice::Iter<'static, &'static str> {
               const ITEMS: [&str; #array_len] = [#(#list_values),*];
@@ -104,6 +149,7 @@ fn embedded(
 
       #not_debug_attr
       impl #crate_path::RustEmbed for #ident {
+        #compressed_trait_impl
         fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
           #ident::get(file_path)
         }
@@ -117,6 +163,15 @@ fn embedded(
 fn dynamic(
   ident: &syn::Ident, folder_path: Option<String>, prefix: Option<&str>, includes: &[String], excludes: &[String], metadata_only: bool, crate_path: &syn::Path,
 ) -> TokenStream2 {
+  let dynamic_compressed = if cfg!(feature = "compression") {
+    quote! {
+      fn compressed(_file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedCompressedFile> {
+        ::std::option::Option::None
+      }
+    }
+  } else {
+    TokenStream2::new()
+  };
   let (handle_prefix, map_iter) = if let ::std::option::Option::Some(prefix) = prefix {
     (
       quote! { let file_path = file_path.strip_prefix(#prefix)?; },
@@ -221,6 +276,7 @@ fn dynamic(
 
       #[cfg(debug_assertions)]
       impl #crate_path::RustEmbed for #ident {
+        #dynamic_compressed
         fn get(file_path: &str) -> ::std::option::Option<#crate_path::EmbeddedFile> {
           #ident::get(file_path)
         }
@@ -234,7 +290,7 @@ fn dynamic(
 
 fn generate_assets(
   ident: &syn::Ident, relative_folder_path: Option<&str>, absolute_folder_path: Option<String>, prefix: Option<String>, includes: Vec<String>, excludes: Vec<String>,
-  metadata_only: bool, crate_path: &syn::Path,
+  metadata_only: bool, crate_path: &syn::Path, compression: &str,
 ) -> syn::Result<TokenStream2> {
   let embedded_impl = embedded(
     ident,
@@ -245,6 +301,7 @@ fn generate_assets(
     &excludes,
     metadata_only,
     crate_path,
+    compression,
   );
   if cfg!(feature = "debug-embed") {
     return embedded_impl;
@@ -259,7 +316,7 @@ fn generate_assets(
 }
 
 fn embed_file(
-  folder_path: Option<&str>, ident: &syn::Ident, rel_path: &str, full_canonical_path: &str, metadata_only: bool, crate_path: &syn::Path,
+  folder_path: Option<&str>, ident: &syn::Ident, rel_path: &str, full_canonical_path: &str, metadata_only: bool, crate_path: &syn::Path, compression: &str,
 ) -> syn::Result<TokenStream2> {
   let file = rust_embed_utils::read_file_from_fs(Path::new(full_canonical_path)).expect("File should be readable");
   let hash = file.metadata.sha256_hash();
@@ -282,36 +339,37 @@ fn embed_file(
     }
   } else if cfg!(feature = "compression") {
     let folder_path = folder_path.ok_or(syn::Error::new(ident.span(), "`folder` must be provided under `compression` feature."))?;
-    // Print some debugging information
     let full_relative_path = PathBuf::from_iter([folder_path, rel_path]);
     let full_relative_path = full_relative_path.to_string_lossy();
+    let compression_ident = format_ident!("{}", compression);
     quote! {
-      #crate_path::flate!(static BYTES: [u8] from #full_relative_path);
+      #crate_path::flate!(static BYTES: IFlate from #full_relative_path with #compression_ident);
     }
   } else {
     quote! {
       const BYTES: &'static [u8] = include_bytes!(#full_canonical_path);
     }
   };
-  let closure_args = if cfg!(feature = "compression") {
-    quote! { || }
+  Ok(if cfg!(feature = "compression") && !metadata_only {
+    quote! { || {
+        #embedding_code
+
+        #crate_path::EmbeddedCompressedFile {
+            data: &*BYTES,
+            metadata: #crate_path::utils::__rust_embed_metadata!([#(#hash),*], #last_modified, #created, #crate_path::__mimetype_of!(#full_canonical_path))
+        }
+    } }
   } else {
-    quote! {}
-  };
-  Ok(quote! {
-       #closure_args {
+    quote! {
+      {
         #embedding_code
 
         #crate_path::EmbeddedFile {
-            data: ::std::borrow::Cow::Borrowed(&BYTES),
-            // The mimetype is computed by a proc macro (so it does not depend
-            // on the host's `mime-guess` feature) and passed as the final
-            // argument. `__rust_embed_metadata!` is selected target-side: when
-            // the target lacks `mime-guess` it drops this argument without ever
-            // expanding the `__mimetype_of!` call.
+            data: ::std::borrow::Cow::Borrowed(BYTES),
             metadata: #crate_path::utils::__rust_embed_metadata!([#(#hash),*], #last_modified, #created, #crate_path::__mimetype_of!(#full_canonical_path))
         }
       }
+    }
   })
 }
 
@@ -367,6 +425,18 @@ fn impl_rust_embed(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> {
   }
   let folder_path = folder_paths.remove(0);
 
+  const COMPRESSION_ALGOS: &[&str] = &["deflate", "zstd"];
+  let mut compression = find_attribute_values(ast, "compression");
+  if cfg!(feature = "compression") && (compression.len() > 1 || !compression.first().is_none_or(|v| COMPRESSION_ALGOS.contains(&v.as_str()))) {
+    return Err(syn::Error::new_spanned(
+      ast,
+      format!(
+        "#[derive(RustEmbed)] must contain one attribute like this #[compression = \"deflate\"]\navailable compression algorithm are {COMPRESSION_ALGOS:?}"
+      ),
+    ));
+  }
+  let compression = compression.pop().unwrap_or_else(|| "deflate".to_owned());
+
   let prefix = find_attribute_values(ast, "prefix").into_iter().next();
   let includes = find_attribute_values(ast, "include");
   let excludes = find_attribute_values(ast, "exclude");
@@ -401,9 +471,17 @@ fn impl_rust_embed(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> {
       (Some(folder_path.clone()), absolute_path)
     } else {
       if cfg!(feature = "compression") {
-        return Err(syn::Error::new_spanned(ast, "`folder` must be a relative path under `compression` feature."));
+        let cargo_manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
+        match Path::new(&folder_path).strip_prefix(&cargo_manifest_dir) {
+          Ok(rel) => {
+            let rel_str = rel.to_str().unwrap().to_owned();
+            (Some(rel_str), folder_path)
+          }
+          Err(_) => return Err(syn::Error::new_spanned(ast, "`folder` must be a relative path under `compression` feature.")),
+        }
+      } else {
+        (None, folder_path)
       }
-      (None, folder_path)
     };
 
     if !Path::new(&absolute_folder_path).exists() && !allow_missing {
@@ -436,10 +514,11 @@ fn impl_rust_embed(ast: &syn::DeriveInput) -> syn::Result<TokenStream2> {
     excludes,
     metadata_only,
     &crate_path,
+    &compression,
   )
 }
 
-#[proc_macro_derive(RustEmbed, attributes(folder, prefix, include, exclude, allow_missing, metadata_only, crate_path))]
+#[proc_macro_derive(RustEmbed, attributes(folder, prefix, include, exclude, allow_missing, metadata_only, crate_path, compression))]
 pub fn derive_input_object(input: TokenStream) -> TokenStream {
   let ast = parse_macro_input!(input as DeriveInput);
   match impl_rust_embed(&ast) {

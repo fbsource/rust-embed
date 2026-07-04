@@ -44,6 +44,24 @@ pub struct EmbeddedFile {
   pub metadata: Metadata,
 }
 
+/// A file embedded into the binary compressed
+#[cfg(feature = "compression")]
+pub struct EmbeddedCompressedFile {
+  pub data: &'static include_flate::IFlate,
+  pub metadata: Metadata,
+}
+
+#[cfg(feature = "compression")]
+impl EmbeddedCompressedFile {
+  /// Returns the HTTP `Content-Encoding` header value for this file's compression algorithm.
+  pub fn content_encoding(&self) -> &'static str {
+    match self.data.algo() {
+      include_flate::CompressionMethod::Deflate => "deflate",
+      include_flate::CompressionMethod::Zstd => "zstd",
+    }
+  }
+}
+
 /// Metadata about an embedded file
 #[derive(Clone)]
 pub struct Metadata {
